@@ -30,3 +30,16 @@ The adapter zip lands in `artifacts/kaggle_output/`. Unzip it to `finetune/artif
 - Share the adapter zip as a private Kaggle dataset so the team can run the `ft` backend.
 - `finetune/artifacts/<run>/run.json` holds GPU hours and cost for WP11; `select_results.json` holds the validation scores.
 - The four-backend comparison on the frozen test set is WP10's `uv run python -m eval.run_eval --classifier`, with `CLASSIFIER_ADAPTER_DIR` set and an API key in `.env` for the two prompted backends.
+
+## Learning curve and sweep (steps 5 and 6)
+
+The learning curve was run on 26 Nov with the deployed recipe (guide v2, bf16, max_length 2048) on the first 200, 400 and 800 records of the seed-42 shuffle; the 1,407-record point is the deployed run. Validation joint exact match of the selected checkpoint (`finetune/learning_curve.json`):
+
+| Training records | Best checkpoint | Validation joint exact match | GPU-hours (RTX 3080) |
+|---|---|---|---|
+| 200 | checkpoint-75 | 0.528 | 0.20 |
+| 400 | checkpoint-100 | 0.623 | 0.38 |
+| 800 | checkpoint-200 | 0.724 | 0.73 |
+| 1,407 | final | 0.729 | 1.41 |
+
+About 800 labelled records give nearly all of the value. The hyper-parameter sweep (step 5) was not run: one setting per guide version, reported as a limitation; the notebook keeps it behind `RUN_SWEEP`. Classifier latency on the demo hardware is in `finetune/latency_bench_24nov.json` (`scripts/classifier_latency_bench.py`); the Apple GPU row is not measured because the team has no Apple-silicon Mac.

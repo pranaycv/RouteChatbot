@@ -1,0 +1,35 @@
+{
+  "what": "WP9 step 6, learning curve: validation joint exact match against training-set size",
+  "recipe": "the deployed adapter's recipe: label guide v2, r 16, alpha 32, dropout 0.05, lr 2e-4 cosine, 3 epochs, effective batch 8, bf16, max_length 2048, seed 42; subsets are the first N records of the seed-42 shuffle; checkpoint chosen by validation joint exact match among the ones shortlisted by eval loss plus the final one",
+  "validation_records": 199,
+  "run_on": "RTX 3080, 26 Nov 2026",
+  "points": [
+    {
+      "train_records": 200,
+      "best_checkpoint": "checkpoint-75",
+      "val_joint_exact_match": 0.5276,
+      "gpu_hours_rtx3080": 0.2023
+    },
+    {
+      "train_records": 400,
+      "best_checkpoint": "checkpoint-100",
+      "val_joint_exact_match": 0.6231,
+      "gpu_hours_rtx3080": 0.3825
+    },
+    {
+      "train_records": 800,
+      "best_checkpoint": "checkpoint-200",
+      "val_joint_exact_match": 0.7236,
+      "gpu_hours_rtx3080": 0.7335
+    },
+    {
+      "train_records": 1407,
+      "best_checkpoint": "final",
+      "val_joint_exact_match": 0.7286,
+      "gpu_hours_rtx3080": 1.4069,
+      "note": "the deployed run, finetune/artifacts/run_r16_lr2e-4_local"
+    }
+  ],
+  "reading": "about 800 labelled records give nearly all of the value; the last 600 bought half a point",
+  "sweep": "not run (WP9 step 5): one setting per guide version, the standard LoRA settings; reported as a limitation"
+}
