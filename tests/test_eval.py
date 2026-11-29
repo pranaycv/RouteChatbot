@@ -369,6 +369,7 @@ def test_T_11_07_error_rates_come_from_the_run(tmp_path, monkeypatch):
         {"item_id": "h1", "handoff_reason": "unverifiable_guarantee"},
         {"item_id": "h2", "handoff_reason": "too_many_stops"}]), encoding="utf-8")
     monkeypatch.setattr(cm, "D2_GOLD", gold)
+    monkeypatch.setattr(cm, "D2_TRUTH", tmp_path / "no_truth.csv")
     e = tmp_path / "end_to_end.csv"
     pd.DataFrame([
         {"item_id": "a1", "expected_outcome": "accept", "outcome": "refuse", "not_covered_p09": False, "truth_source": "verifier_only", "hard_truly_met": True},
@@ -386,3 +387,33 @@ def test_T_11_07_error_rates_come_from_the_run(tmp_path, monkeypatch):
     df.loc[2, "truth_source"], df.loc[2, "hard_truly_met"] = "human", False
     df.to_csv(e, index=False)
     assert cm.error_rates_from_eval(e, j)[0]["wrong_met_claim"] == 0.25
+    # with the reviewers' per-route false_met flag, only a shown false claim is priced, not "unverifiable"
+    pd.DataFrame([{"item_id": "h1", "hard_truly_met": False, "false_met": False}]).to_csv(tmp_path / "t.csv", index=False)
+    monkeypatch.setattr(cm, "D2_TRUTH", tmp_path / "t.csv")
+    assert cm.error_rates_from_eval(e, j)[0]["wrong_met_claim"] == 0.0
+
+
+def test_T_11_08_gpu_cost_only_for_a_local_classifier():
+    """classifier_hosting is a fixed cost only when the run's classifier is the local (ft/base) model."""
+    import eval.cost_model as cm
+    a = {"fixed_monthly_usd": {"app_hosting": 30, "classifier_hosting": 252, "training_one_off": 0.0, "amortise_months": 12}}
+    api = pd.DataFrame([{"stage": "classify", "model": "prompted_large:gpt-4.1"}])
+    local = pd.DataFrame([{"stage": "classify", "model": "ft:Qwen/Qwen2.5-1.5B-Instruct"}])
+    assert not cm.uses_gpu_classifier(api) and cm.uses_gpu_classifier(local)
+    assert cm.fixed_monthly(a, False) == 30 and cm.fixed_monthly(a, True) == 282
+
+
+def test_T_10_21_route_review_flags_false_met_routes():
+    """A route with a verifier-met hard check the reviewer marked unmet is flagged false_met;
+    "unverifiable" makes it not truly met but is not a false claim."""
+    from eval.route_review import score
+    sheet = pd.DataFrame([
+        {"reviewer": "A", "item_id": "r1", "check_id": "stop:coffee", "hard": True, "verifier_status": "met", "reviewer_status": "unmet"},
+        {"reviewer": "A", "item_id": "r2", "check_id": "avoid:highways", "hard": True, "verifier_status": "met", "reviewer_status": "unverifiable"},
+        {"reviewer": "A", "item_id": "r3", "check_id": "avoid:highways", "hard": True, "verifier_status": "met", "reviewer_status": "met"}])
+    truth, stats = score(sheet)
+    t = truth.set_index("item_id")
+    assert t.loc["r1", "false_met"] and not t.loc["r1", "hard_truly_met"]
+    assert not t.loc["r2", "false_met"] and not t.loc["r2", "hard_truly_met"]
+    assert not t.loc["r3", "false_met"] and t.loc["r3", "hard_truly_met"]
+    assert stats["false_met"] == 1

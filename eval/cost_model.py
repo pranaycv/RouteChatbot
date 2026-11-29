@@ -128,11 +128,20 @@ def graphhopper_plan(routes_per_request: float, volume: int, prices, a: dict) ->
     return "Above Basic (price not in config.yaml)", NAN
 
 
-def fixed_monthly(a: dict) -> float:
-    """Hosting plus the one-off training cost spread over amortise_months."""
+def fixed_monthly(a: dict, gpu_classifier: bool = True) -> float:
+    """Hosting plus the one-off training cost spread over amortise_months. The GPU for the classifier is
+    paid only when the run used the fine-tuned (or base) local model; an API classifier needs no GPU."""
     f = a["fixed_monthly_usd"]
-    return (_num(f.get("app_hosting")) + _num(f.get("classifier_hosting"))
+    return (_num(f.get("app_hosting")) + (_num(f.get("classifier_hosting")) if gpu_classifier else 0.0)
             + _num(f.get("training_one_off")) / _num(f.get("amortise_months")))
+
+
+def uses_gpu_classifier(stage_logs: pd.DataFrame) -> bool:
+    """True when the run's classify lines name a local backend (ft or base); prompted_* are API calls."""
+    if stage_logs.empty or "model" not in stage_logs or "stage" not in stage_logs:
+        return True
+    models = stage_logs.loc[stage_logs["stage"] == "classify", "model"].dropna().astype(str)
+    return bool(len(models)) and bool(models.str.match(r"(ft|base)\b").any())
 
 
 def error_cost_per_request(rates: dict, costs: dict) -> float:
@@ -140,10 +149,11 @@ def error_cost_per_request(rates: dict, costs: dict) -> float:
     return sum(_num(rates.get(k)) * _num(v) for k, v in costs.items())
 
 
-def monthly_table(usage: dict, success_rate: float, error_rates: dict, prices, a: dict) -> pd.DataFrame:
+def monthly_table(usage: dict, success_rate: float, error_rates: dict, prices, a: dict,
+                  gpu_classifier: bool = True) -> pd.DataFrame:
     """One row per monthly volume: variable, fixed and error cost, revenue, net, cost per (successful) request."""
     rows = []
-    fixed = fixed_monthly(a)
+    fixed = fixed_monthly(a, gpu_classifier)
     err = error_cost_per_request(error_rates, a["error_cost_usd"])
     rev = a["revenue"]
     calls = usage["api_calls_per_request"]
@@ -206,6 +216,7 @@ def measured_rates(request_lines: pd.DataFrame) -> dict:
 
 
 D2_GOLD = Path("eval/datasets/d2_end_to_end.jsonl")
+D2_TRUTH = Path("eval/datasets/d2_truth.csv")
 SAFETY_HANDOFF_REASONS = ("unverifiable_guarantee",)
 
 
@@ -228,8 +239,14 @@ def error_rates_from_eval(success_csv, judge_csv=None) -> tuple[dict, list]:
     acc = e["outcome"] == "accept"
     human = e["truth_source"].astype(str) == "human" if "truth_source" in e else pd.Series(False, index=e.index)
     rates = {}
-    if (acc & human).any():
+    truth = pd.read_csv(D2_TRUTH) if D2_TRUTH.exists() else None
+    if truth is not None and "false_met" in truth and (acc & human).any():
+        # a route the reviewer showed has a hard check marked met that is not; "unverifiable" is not a false claim
+        bad = set(truth.loc[truth["false_met"].astype(str).str.lower() == "true", "item_id"])
+        rates["wrong_met_claim"] = float((acc & e["item_id"].isin(bad)).sum() / n)
+    elif (acc & human).any():
         rates["wrong_met_claim"] = float((acc & human & ~true("hard_truly_met")).sum() / n)
+        notes.append("wrong_met_claim from hard_truly_met (d2_truth.csv has no false_met column), an upper bound")
     else:
         rates["wrong_met_claim"] = NAN
         notes.append("wrong_met_claim waits for the manual route review (d2_truth.csv)")
@@ -290,8 +307,10 @@ def main():
     print("error rates per request:", {k: (round(v, 4) if v == v else "NaN") for k, v in err_rates.items()})
     for note in err_notes:
         print("  note:", note)
+    gpu = uses_gpu_classifier(stage)
+    print("classifier needs a GPU:", gpu, "(classifier_hosting counted)" if gpu else "(API classifier, no GPU cost)")
     table = monthly_table(usage, sr, {**{k: v for k, v in rates.items() if k == "accept_rate"}, **err_rates},
-                          load_prices(), a)
+                          load_prices(), a, gpu)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     table.to_csv(args.out, index=False)
     print(table.to_string(index=False))
