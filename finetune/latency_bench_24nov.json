@@ -1,0 +1,34 @@
+{
+  "what": "classifier latency, the deployed v2 adapter through classify(), 12 test records (6 hand-written, 6 generated), greedy decoding, about 31 output tokens, one untimed warm-up; scripts/classifier_latency_bench.py",
+  "measured": "24 Nov 2026",
+  "rows": [
+    {
+      "device": "RTX 3080 10 GB, fp16",
+      "p50_s": 2.8,
+      "range_s": [
+        2.7,
+        3.0
+      ],
+      "note": "3.1 s p50 over the full 420-record run (classifier.csv)"
+    },
+    {
+      "device": "Intel Core i7-10700KF, 8 cores / 16 threads, 8 torch threads, fp32",
+      "p50_s": 19.9,
+      "range_s": [
+        18.5,
+        20.9
+      ],
+      "note": "labels identical to the GPU run on all 12"
+    },
+    {
+      "device": "same CPU, adapter merged + torch dynamic int8",
+      "p50_s": 44.7,
+      "note": "every output unparseable; not viable"
+    },
+    {
+      "device": "Apple silicon (MPS)",
+      "p50_s": null,
+      "note": "not measured: no Apple-silicon Mac in the team (Pranay's Mac is Intel); the demo laptop runs the prompted classifier"
+    }
+  ]
+}
