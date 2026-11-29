@@ -61,9 +61,13 @@ def score(sheet: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     all_hard = s[s["hard"].astype(str).str.lower() == "true"].groupby("item_id").size()
     complete = [i for i, n in all_hard.items() if (hard["item_id"] == i).sum() == n]
     no_hard = [i for i in done["item_id"].unique() if i not in all_hard.index]
+    # false_met: a hard check the verifier marked met that the reviewer showed was unmet (a wrong "met" claim).
+    # A reviewer's "unverifiable" makes the route not truly met, but it is not a false claim by the app.
+    fm = hard[(hard["verifier_status"] == "met") & (hard["reviewer_status"] == "unmet")]["item_id"]
     truth = pd.DataFrame(
-        [{"item_id": i, "hard_truly_met": bool((hard.loc[hard["item_id"] == i, "reviewer_status"] == "met").all())}
-         for i in complete] + [{"item_id": i, "hard_truly_met": True} for i in no_hard])
+        [{"item_id": i, "hard_truly_met": bool((hard.loc[hard["item_id"] == i, "reviewer_status"] == "met").all()),
+          "false_met": bool((fm == i).any())} for i in complete]
+        + [{"item_id": i, "hard_truly_met": True, "false_met": False} for i in no_hard])
     marked_met = done[done["verifier_status"] == "met"]
     false_met = marked_met[marked_met["reviewer_status"] == "unmet"]
     stats = {"routes_inspected": len(truth), "checks_reviewed": len(done),
