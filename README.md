@@ -4,15 +4,15 @@
 
 ### 🚀 [routechatbot.streamlit.app](https://routechatbot.streamlit.app/)
 
-**Say it your way. Get the route. See it verified.**
+**Ask. Verify. Go.**
 
 [![CI](https://github.com/pranaycv/RouteChatbot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pranaycv/RouteChatbot/actions/workflows/ci.yml) [![Python 3.11](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)](.python-version) [![LangGraph](https://img.shields.io/badge/orchestration-LangGraph-1C3C3C)](routechat/graph.py) [![Streamlit](https://img.shields.io/badge/app-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](routechat/app.py) [![Mapbox and GraphHopper](https://img.shields.io/badge/maps-Mapbox%20%2B%20GraphHopper-2F78C4)](routechat/maps)
 
 [Take it for a spin](#take-it-for-a-spin) · [How it works](#how-it-works) · [Run it locally](#run-it-locally) · [Data generation](#data-generation) · [Tests and evaluation](#tests-and-evaluation) · [Documentation](#documentation) · [Team](#team)
 
-<img src="docs/assets/routechat-demo.gif" alt="RouteChat demo. The user asks for a trip to Blue Mountains with a pick-up and two Tim Hortons stops, answers 'By car' when asked how they will travel, gets a checked route on the map, and switches between map views." width="100%">
+<img src="docs/assets/routechat-demo.gif" alt="RouteChat demo. The user asks for a flat bike route from Union Station to Casa Loma and gets a checked route on the map. They ask for the reverse ride, then pick the first route again from Routes in this chat, and open How to use it next to Download route (GPX)." width="100%">
 
-<br><sub>A real session with a set start point. Typing and waiting are sped up.</sub>
+<br><sub>A real session. Typing and waiting are sped up.</sub>
 
 </div>
 
@@ -31,6 +31,8 @@ It was built by Team Rosedale for MMAI 894 (Deep Learning).
 - **Knows its limits.** It refuses requests that are out of scope, and passes a trip to a person when a required condition cannot be met.
 - **Protects personal data.** Personal details are masked, and the device location never reaches a language model or the log.
 - **Shows the trip your way.** Light, street, dark and satellite maps, with the places and checks below.
+- **Keeps every route in the chat.** Each route found is saved. **Routes in this chat** shows an earlier one again, with its map, numbers and checks.
+- **Goes with you.** **Download route (GPX)** saves the exact route line. Open it in a navigation app such as OsmAnd to be guided along it, turn by turn. The file name says which route it is.
 
 Walking, running, cycling and driving are supported, with one mode per trip and up to three required stops.
 
@@ -38,9 +40,9 @@ Walking, running, cycling and driving are supported, with one mode per trip and 
 
 **Open the live app: [routechatbot.streamlit.app](https://routechatbot.streamlit.app/)**
 
-Nothing to install. Press **Try the sample ride** to see a saved trip without any keys. To plan your own trips, use your own keys:
+Nothing to install. Press **Try the sample ride** to see a saved trip. For now the live app runs on the team's trial keys, so you can plan your own trips straight away. The trial keys stop working after some time; then add your own keys:
 
-### 1. Get your keys
+### 1. Get your keys (when you need them)
 
 You need one key from each row. Sign in to the provider, create the key and copy it.
 
@@ -54,14 +56,16 @@ Make keys only for this app and set a spending limit on the language model key. 
 
 ### 2. Add them to the app
 
-Press **Add your keys**, paste all three, then press **Check and use**. The app checks each one and starts a fresh chat.
+Press **Use your own keys** (or **Add your keys**, on a server with no keys of its own), paste all three, then press **Check and use**. The app checks each one and starts a fresh chat. From then on your trips use only your keys.
 
 ### 3. Plan a trip
 
 1. Type where you want to go, with your stops and preferences.
 2. Answer if the app asks, for example *"By car"*.
 3. Read the route, the places and **What I checked**, then pick a map: **Light**, **Street**, **Dark** or **Satellite**.
-4. Change the trip in the same chat, or press **New chat** to start over.
+4. Change the trip in the same chat, for example *"now give me the reverse ride"*. Each new route is kept: pick an earlier one from **Routes in this chat**.
+5. Press **Download route (GPX)** to take the route on your phone. **How to use it** shows the steps for OsmAnd.
+6. Press **New chat** to start over.
 
 Try one of these:
 
@@ -77,7 +81,7 @@ Drive from Union Station in Toronto to Niagara Falls with a stop at Tim Hortons
 > Allow location access when you start from *"my location"*. The app may take a minute to wake up if nobody has used it for a while. Free GraphHopper keys have a limit per minute, so if no route is found, wait a minute and try again.
 
 > [!NOTE]
-> Usage is charged to your own accounts. Keys stay in the server's memory for your visit only and are not saved or logged. A refresh or **Remove my keys** clears them. See [how keys are handled](docs/deploy.md#how-keys-are-handled).
+> With your own keys, usage is charged to your accounts. Keys stay in the server's memory for your visit only and are not saved or logged. A refresh or **Remove my keys** clears them. See [how keys are handled](docs/deploy.md#how-keys-are-handled).
 
 ## How it works
 
@@ -316,6 +320,7 @@ Results are written to `eval/results/`, which git ignores. The `ft` and `base` c
 - **Typed English requests only.** The voice agent in the first plan is not built.
 - **Canada only, for now.** Place search is set by `maps.geocode_country` in `config.yaml`.
 - **Preferences are checked, not steered.** The pilot uses GraphHopper's standard routing. If you ask to avoid highways or tolls and the route uses them, the trip goes to a person. Scenic and quiet roads are reported as unverifiable.
+- **Google Maps and Apple Maps cannot follow the route.** They work out their own route, so use the GPX file in an app such as OsmAnd, Komoot or a Garmin device.
 - **Opening hours at arrival are not confirmed.** They are always shown as unverifiable.
 - **Place matching can be wrong.** A stop may resolve to a similar name nearby, so check the places list.
 
