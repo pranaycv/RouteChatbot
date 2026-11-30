@@ -69,6 +69,16 @@ def _own_keys() -> bool:
     return keys.from_visitors() and os.environ.get("STUBS") != "1"
 
 
+def _keys_offered() -> bool:
+    """True when a visitor may add keys: always on a live server, as the server's own keys can run out."""
+    return os.environ.get("STUBS") != "1"
+
+
+def _visitor_run() -> bool:
+    """True when this visitor's run uses their own keys and no others."""
+    return _own_keys() or bool(st.session_state.get("own_keys"))
+
+
 def _sample() -> bool:
     """True when this visitor gets the saved sample trip instead of the real stages."""
     return os.environ.get("STUBS") == "1" or (_own_keys() and not st.session_state.get("own_keys"))
@@ -1008,7 +1018,7 @@ def _work(job: dict[str, Any], refined: Any, board: Any) -> None:
         from routechat.stubs import stub_nodes
 
         nodes = {"nodes": stub_nodes()}
-    with keys.visitor_keys(st.session_state.get("own_keys") or {}) if _own_keys() else nullcontext():
+    with keys.visitor_keys(st.session_state.get("own_keys") or {}) if _visitor_run() else nullcontext():
         if "waited" in job:
             state = resume(job["waited"], job["device"], **nodes, on_step=on_step)
         else:
@@ -1037,7 +1047,7 @@ def _record(state: dict[str, Any], utterance: str, seconds: float) -> None:
         {
             "visit": st.session_state.visit,
             "request_id": state.get("request_id"),
-            "mode": "sample" if _sample() else "visitor_keys" if _own_keys() else "server_keys",
+            "mode": "sample" if _sample() else "visitor_keys" if _visitor_run() else "server_keys",
             "message": utterance,
             "refined": shown[1] if shown else None,
             "reply": _field(state.get("final"), "text"),
@@ -1494,6 +1504,22 @@ def _gpx(state: dict[str, Any], number: int | None = None) -> tuple[str, str] | 
     return _file_name(state, number), build_gpx(coordinates, places, name)
 
 
+_GPX_HELP = """**Follow this exact route on your phone**
+
+Google Maps and Apple Maps cannot open a GPX file. Use the free **OsmAnd** app
+([iPhone](https://apps.apple.com/app/id934850257) or
+[Android](https://play.google.com/store/apps/details?id=net.osmand)).
+
+1. Tap **Download route (GPX)**. On iPhone the file goes to the Files app, on Android to Downloads.
+2. Open the file and choose **Open in OsmAnd** (iPhone: tap Share, then OsmAnd).
+3. In OsmAnd, tap the route, then **Navigate**, then **Follow track**.
+4. Pick walking, cycling or driving and tap **Start**. OsmAnd speaks each turn and warns you if you leave the route.
+
+The file name tells you which route it is, such as *routechat-route-2-cycling-...gpx*.
+Komoot, Gaia GPS and Garmin watches can also open the file.
+"""
+
+
 def _map_footer(has_sponsor: bool, gpx: tuple[str, str] | None = None) -> None:
     # A row that wraps, so the switcher is never cut off on a narrow screen.
     row = st.container(
@@ -1514,6 +1540,8 @@ def _map_footer(has_sponsor: bool, gpx: tuple[str, str] | None = None) -> None:
                 on_click="ignore",
                 help="Open this file in OsmAnd (Navigate, then Follow track) to be guided on this exact line.",
             )
+            with st.popover("How to use it", icon=":material/help:"):
+                st.markdown(_GPX_HELP)
 
 
 def _chosen(state: dict[str, Any]) -> Any:
@@ -1728,7 +1756,7 @@ def _topbar(sample: bool) -> None:
                 "<path d='M5.6 11.8 L12.2 6.2' stroke='white' stroke-width='1.6' stroke-linecap='round'/>"
                 "</svg></span>"
                 "<div class='rc-brand-copy'><h1>RouteChat</h1>"
-                "<p>Conversational trip planner</p></div>"
+                "<p>Ask. Verify. Go.</p></div>"
                 f"{pill}</div>",
                 unsafe_allow_html=True,
             )
@@ -1768,6 +1796,11 @@ def _close_keys() -> None:
 @st.dialog("Your keys", on_dismiss=_close_keys)
 def _keys_dialog() -> None:
     """Take this visitor's keys, check them with each provider, and keep them for this visit."""
+    if not _own_keys():
+        st.markdown(
+            "RouteChat runs on the team's trial keys for now, and those stop working after some time. "
+            "Add your own keys to keep using it. Then every trip in this visit uses only your keys."
+        )
     st.markdown(
         "RouteChat uses your own accounts, so your usage is charged to you. Your keys stay in this server's "
         "memory for this visit. They are not saved or logged, and other visitors cannot see them. "
@@ -1814,8 +1847,11 @@ def _conversation(sample: bool) -> tuple[str | None, Any]:
     live = None
     with st.container(key="rail"):
         st.markdown("<div class='rc-panel-title'>Conversation</div>", unsafe_allow_html=True)
-        if _own_keys():
-            label = "Your keys" if st.session_state.get("own_keys") else "Add your keys"
+        if _keys_offered():
+            if st.session_state.get("own_keys"):
+                label = "Your keys"
+            else:
+                label = "Add your keys" if _own_keys() else "Use your own keys"
             if st.button(label, icon=":material/key:", key="open_keys", width="stretch"):
                 st.session_state.keys_open = True
         # One block inside the scroll area: the area shows its end, so a new step is always in view.

@@ -18,6 +18,10 @@ The app runs on Streamlit Community Cloud from the `main` branch. It stays up wh
 
 If the line is added after the first start, use **Manage app**, the three dots, **Reboot app**.
 
+## Running on the team's keys
+
+The app can also run on the team's own keys: leave out `ROUTECHAT_KEYS` and put the three keys in **Secrets** instead. Everyone can then plan trips at once. A **Use your own keys** button stays in the chat panel, so a visitor can switch to their own keys when the team's trial keys stop working. From then on that visitor's trips use only their keys; **Remove my keys** goes back to the team's.
+
 ## Check it
 
 1. Open the link. There is an **Add your keys** button and the "Sample trip" mark, and the request box is off.
