@@ -19,6 +19,7 @@ eval/results/
 
 # Runtime handoff queue and event log (WP7).
 data/handoff_queue.jsonl
+data/chatlog.db
 logs/
 
 # ignore data and pilot runs (WP8)
