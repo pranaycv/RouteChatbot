@@ -94,7 +94,7 @@ def record(entry: dict[str, Any]) -> None:
     """Store one turn, then save to GitHub in the background. A failure never reaches the user."""
     row = {name: entry.get(name) for name in _COLUMNS}
     row["id"] = row["id"] or uuid4().hex
-    row["ts"] = row["ts"] or datetime.now(timezone.utc).isoformat(timespec="seconds")
+    row["ts"] = row["ts"] or datetime.now(timezone.utc).isoformat(timespec="milliseconds")
     for name in _TEXT:
         if row[name] is not None:
             row[name] = mask_for_log(str(row[name]))
@@ -173,7 +173,7 @@ class _GitHub:
 
 def _join(local: Path, remote: bytes | None) -> int:
     """Add the GitHub rows to the local file, drop rows past the 30 days, and return the count."""
-    cutoff = (datetime.now(timezone.utc) - timedelta(days=RETENTION_DAYS)).isoformat(timespec="seconds")
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=RETENTION_DAYS)).isoformat(timespec="milliseconds")
     with closing(_open(local)) as db, db:
         if remote:
             with tempfile.TemporaryDirectory() as folder:

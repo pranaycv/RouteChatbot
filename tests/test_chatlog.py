@@ -23,7 +23,7 @@ _APP = Path(__file__).resolve().parents[1] / "routechat" / "app.py"
 def _rows(path: Path) -> list[dict]:
     with closing(sqlite3.connect(path)) as db:
         db.row_factory = sqlite3.Row
-        return [dict(row) for row in db.execute("SELECT * FROM turns ORDER BY ts, id")]
+        return [dict(row) for row in db.execute("SELECT * FROM turns ORDER BY ts, rowid")]
 
 
 class FakeGitHub:
@@ -106,7 +106,7 @@ def test_saves_join_with_github_so_a_restart_loses_nothing(tmp_path, monkeypatch
 
 def test_records_older_than_30_days_are_removed(tmp_path, github):
     _, http = github
-    old = (datetime.now(timezone.utc) - timedelta(days=31)).isoformat(timespec="seconds")
+    old = (datetime.now(timezone.utc) - timedelta(days=31)).isoformat(timespec="milliseconds")
     chatlog.record({"id": "old", "ts": old, "message": "old"})
     chatlog.record({"id": "new", "message": "new"})
     assert chatlog.sync(http) == 1
