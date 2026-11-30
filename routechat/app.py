@@ -35,6 +35,7 @@ from routechat.classifier.predict import adapter_dir
 from routechat.config import get_settings
 from routechat.evidence import tidy_evidence
 from routechat.device import device_place
+from routechat.gpx import MIME as _GPX_MIME, build_gpx
 from routechat.graph import invoke, is_new_trip, question_key, resume, wants_device
 from routechat.logging import append_handoff, mask_for_log, read_handoffs
 from routechat.progress import board_html, doing, done, summary_html
@@ -66,6 +67,16 @@ def _configure() -> None:
 def _own_keys() -> bool:
     """True when this server asks each visitor for their keys."""
     return keys.from_visitors() and os.environ.get("STUBS") != "1"
+
+
+def _keys_offered() -> bool:
+    """True when a visitor may add keys: always on a live server, as the server's own keys can run out."""
+    return os.environ.get("STUBS") != "1"
+
+
+def _visitor_run() -> bool:
+    """True when this visitor's run uses their own keys and no others."""
+    return _own_keys() or bool(st.session_state.get("own_keys"))
 
 
 def _sample() -> bool:
@@ -751,6 +762,10 @@ def _init() -> None:
     st.session_state.setdefault("no_location", False)
     st.session_state.setdefault("composer_epoch", 0)
     st.session_state.setdefault("tickets", [])
+    # Every route found in this chat, oldest first, so an earlier one can be shown again.
+    st.session_state.setdefault("routes", [])
+    st.session_state.setdefault("route_shown", None)
+    st.session_state.setdefault("route_epoch", 0)
     st.session_state.setdefault("own_keys", {})
     # A random name for this visit, so the records of one visit can be read together. It says nothing about who.
     st.session_state.setdefault("visit", uuid4().hex[:10])
@@ -774,6 +789,9 @@ def _new_chat() -> None:
     st.session_state.queue = []
     st.session_state.seen = []
     st.session_state.no_location = False
+    st.session_state.routes = []
+    st.session_state.route_shown = None
+    st.session_state.route_epoch = int(st.session_state.get("route_epoch", 0)) + 1
     st.session_state.composer_epoch = int(st.session_state.get("composer_epoch", 0)) + 1
 
 
@@ -1000,7 +1018,7 @@ def _work(job: dict[str, Any], refined: Any, board: Any) -> None:
         from routechat.stubs import stub_nodes
 
         nodes = {"nodes": stub_nodes()}
-    with keys.visitor_keys(st.session_state.get("own_keys") or {}) if _own_keys() else nullcontext():
+    with keys.visitor_keys(st.session_state.get("own_keys") or {}) if _visitor_run() else nullcontext():
         if "waited" in job:
             state = resume(job["waited"], job["device"], **nodes, on_step=on_step)
         else:
@@ -1029,7 +1047,7 @@ def _record(state: dict[str, Any], utterance: str, seconds: float) -> None:
         {
             "visit": st.session_state.visit,
             "request_id": state.get("request_id"),
-            "mode": "sample" if _sample() else "visitor_keys" if _own_keys() else "server_keys",
+            "mode": "sample" if _sample() else "visitor_keys" if _visitor_run() else "server_keys",
             "message": utterance,
             "refined": shown[1] if shown else None,
             "reply": _field(state.get("final"), "text"),
@@ -1109,8 +1127,95 @@ def _remember(state: dict[str, Any], *, utterance: str, message: str, request: s
             if _field(place, "role") != "stop" and _field(place, "source") != "device"
         ]
         st.session_state.seen = [*ends, *st.session_state.seen][:_SEEN]
+    _keep_route(state)
     # graph.invoke already wrote this request's line; the app adds no second copy.
     st.session_state.last = state
+
+
+def _route_coords(state: dict[str, Any] | None) -> list[list[float]]:
+    """The line of the route shown for a turn, or [] when that turn showed none."""
+    if not state:
+        return []
+    return list(_field(_field(state.get("final"), "route_geojson"), "coordinates") or [])
+
+
+def _keep_route(state: dict[str, Any]) -> None:
+    """Save a turn that found a route, and show it. A turn with no route shows its own reply instead."""
+    routes = st.session_state.routes
+    coords = _route_coords(state)
+    if len(coords) < 2:
+        st.session_state.route_shown = None
+    elif routes and _route_coords(routes[-1]) == coords and _field(_chosen(routes[-1]), "mode") == _field(
+        _chosen(state), "mode"
+    ):
+        # The same route again, such as after a follow-up question, is not saved twice.
+        routes[-1] = state
+        st.session_state.route_shown = len(routes) - 1
+    else:
+        st.session_state.routes = [*routes, state]
+        st.session_state.route_shown = len(st.session_state.routes) - 1
+    # A new picker, so it opens on the route just found.
+    st.session_state.route_epoch = int(st.session_state.route_epoch) + 1
+
+
+def _place_name(place: Any) -> str:
+    return str(_field(place, "name") or "").split(",")[0].strip()
+
+
+def _route_trip(state: dict[str, Any]) -> str:
+    """Where a route goes, in words: 'A to B via C', or 'Loop from A'."""
+    places = list(state.get("places") or [])
+    origin = next((_place_name(p) for p in places if _field(p, "role") == "origin"), "")
+    end = next((_place_name(p) for p in reversed(places) if _field(p, "role") == "destination"), "")
+    stops = [_place_name(p) for p in places if _field(p, "role") == "stop"]
+    if origin and (not end or end == origin):
+        trip = f"Loop from {origin}"
+    else:
+        trip = " to ".join(name for name in (origin, end) if name) or "Trip"
+    return f"{trip} via {', '.join(stops)}" if stops else trip
+
+
+def _route_label(state: dict[str, Any], number: int) -> str:
+    """'Route 2 · Cycling · King Station to University of Toronto via Canadian Tire · 4.2 km'."""
+    candidate = _chosen(state)
+    parts = [f"Route {number}", _mode_name(_field(candidate, "mode")), _route_trip(state)]
+    distance = _field(candidate, "distance_m")
+    if distance is not None:
+        parts.append(f"{distance / 1000:.1f} km")
+    return " · ".join(parts)
+
+
+def _shown() -> tuple[dict[str, Any] | None, int | None]:
+    """The state on the map, and its route number when it is a saved route."""
+    routes = st.session_state.routes
+    shown = st.session_state.route_shown
+    if shown is not None and 0 <= shown < len(routes):
+        return routes[shown], shown + 1
+    return st.session_state.last, None
+
+
+def _show_route(key: str) -> None:
+    st.session_state.route_shown = st.session_state[key]
+
+
+def _route_picker() -> None:
+    """A list of the routes in this chat. It shows when there is an earlier route to go back to."""
+    routes = st.session_state.routes
+    shown = st.session_state.route_shown
+    if not routes or (len(routes) == 1 and shown == 0):
+        return
+    key = f"route_pick-{st.session_state.route_epoch}"
+    newest_first = list(reversed(range(len(routes))))
+    st.selectbox(
+        "Routes in this chat",
+        newest_first,
+        index=newest_first.index(shown) if shown in newest_first else None,
+        format_func=lambda i: _route_label(routes[i], i + 1),
+        placeholder="Show a route from earlier in this chat",
+        key=key,
+        on_change=_show_route,
+        args=(key,),
+    )
 
 
 def _on_phone() -> bool:
@@ -1283,7 +1388,7 @@ def _legend_html(has_sponsor: bool) -> str:
     )
 
 
-def _map(state: dict[str, Any]) -> None:
+def _map(state: dict[str, Any], number: int | None = None) -> None:
     final = state.get("final")
     geometry = _field(final, "route_geojson")
     coords = [list(point[:2]) for point in (_field(geometry, "coordinates") or [])]
@@ -1364,7 +1469,7 @@ def _map(state: dict[str, Any]) -> None:
         tooltip={"text": "{tip}"},
     )
     st.pydeck_chart(deck, height=640)
-    _map_footer(sponsored is not None or bool(catalog))
+    _map_footer(sponsored is not None or bool(catalog), _gpx(state, number))
 
 
 def _shown_catalog(sponsored: Any = None) -> list[dict[str, Any]]:
@@ -1377,7 +1482,45 @@ def _shown_catalog(sponsored: Any = None) -> list[dict[str, Any]]:
     return [record for record in load_sponsors() if (record["lon"], record["lat"]) != taken]
 
 
-def _map_footer(has_sponsor: bool) -> None:
+def _file_name(state: dict[str, Any], number: int | None) -> str:
+    """A name that says which route it is: routechat-route-2-cycling-king-station-to-union-station-4.2km.gpx."""
+    candidate = _chosen(state)
+    words = ["routechat", f"route {number}" if number else "", _mode_name(_field(candidate, "mode")), _route_trip(state)]
+    slug = re.sub(r"[^a-z0-9]+", "-", " ".join(words).lower()).strip("-")[:90].rstrip("-")
+    distance = _field(candidate, "distance_m")
+    return f"{slug}-{distance / 1000:.1f}km.gpx" if distance is not None else f"{slug}.gpx"
+
+
+def _gpx(state: dict[str, Any], number: int | None = None) -> tuple[str, str] | None:
+    """(file name, GPX text) for the route on the map, or None when no route is shown."""
+    coordinates = _route_coords(state)
+    if len(coordinates) < 2:
+        return None
+    places = [
+        (str(_field(place, "role")), _place_name(place), _field(place, "lon"), _field(place, "lat"))
+        for place in state.get("places") or []
+    ]
+    name = _route_label(state, number) if number else f"RouteChat · {_route_trip(state)}"
+    return _file_name(state, number), build_gpx(coordinates, places, name)
+
+
+_GPX_HELP = """**Follow this exact route on your phone**
+
+Google Maps and Apple Maps cannot open a GPX file. Use the free **OsmAnd** app
+([iPhone](https://apps.apple.com/app/id934850257) or
+[Android](https://play.google.com/store/apps/details?id=net.osmand)).
+
+1. Tap **Download route (GPX)**. On iPhone the file goes to the Files app, on Android to Downloads.
+2. Open the file and choose **Open in OsmAnd** (iPhone: tap Share, then OsmAnd).
+3. In OsmAnd, tap the route, then **Navigate**, then **Follow track**.
+4. Pick walking, cycling or driving and tap **Start**. OsmAnd speaks each turn and warns you if you leave the route.
+
+The file name tells you which route it is, such as *routechat-route-2-cycling-...gpx*.
+Komoot, Gaia GPS and Garmin watches can also open the file.
+"""
+
+
+def _map_footer(has_sponsor: bool, gpx: tuple[str, str] | None = None) -> None:
     # A row that wraps, so the switcher is never cut off on a narrow screen.
     row = st.container(
         key="mapfoot", horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"
@@ -1386,15 +1529,31 @@ def _map_footer(has_sponsor: bool) -> None:
         st.markdown(_legend_html(has_sponsor), unsafe_allow_html=True, width="content")
         _view_switcher()
         _sponsor_toggle()
+        if gpx is not None:
+            st.download_button(
+                "Download route (GPX)",
+                data=gpx[1],
+                file_name=gpx[0],
+                mime=_GPX_MIME,
+                key="gpx",
+                icon=":material/download:",
+                on_click="ignore",
+                help="Open this file in OsmAnd (Navigate, then Follow track) to be guided on this exact line.",
+            )
+            with st.popover("How to use it", icon=":material/help:"):
+                st.markdown(_GPX_HELP)
+
+
+def _chosen(state: dict[str, Any]) -> Any:
+    """The route the report chose, or the first one when it names none."""
+    candidates = list(state.get("candidates") or [])
+    chosen_id = _field(state.get("report"), "chosen_route")
+    candidate = next((item for item in candidates if _field(item, "id") == chosen_id), None)
+    return candidate if candidate is not None or not candidates else candidates[0]
 
 
 def _metrics(state: dict[str, Any]) -> None:
-    candidates = list(state.get("candidates") or [])
-    report = state.get("report")
-    chosen_id = _field(report, "chosen_route")
-    candidate = next((item for item in candidates if _field(item, "id") == chosen_id), None)
-    if candidate is None and candidates:
-        candidate = candidates[0]
+    candidate = _chosen(state)
     if candidate is None:
         return
     distance = _field(candidate, "distance_m")
@@ -1568,8 +1727,9 @@ def _facts(state: dict[str, Any]) -> None:
             _checks(state)
 
 
-def _stage(state: dict[str, Any] | None) -> None:
+def _stage(state: dict[str, Any] | None, number: int | None = None) -> None:
     with st.container(key="stage"):
+        _route_picker()
         if state is None:
             _base_map()
             st.markdown(
@@ -1578,7 +1738,7 @@ def _stage(state: dict[str, Any] | None) -> None:
             )
             return
         _metrics(state)
-        _map(state)
+        _map(state, number)
         _facts(state)
 
 
@@ -1596,7 +1756,7 @@ def _topbar(sample: bool) -> None:
                 "<path d='M5.6 11.8 L12.2 6.2' stroke='white' stroke-width='1.6' stroke-linecap='round'/>"
                 "</svg></span>"
                 "<div class='rc-brand-copy'><h1>RouteChat</h1>"
-                "<p>Conversational trip planner</p></div>"
+                "<p>Ask. Verify. Go.</p></div>"
                 f"{pill}</div>",
                 unsafe_allow_html=True,
             )
@@ -1636,6 +1796,11 @@ def _close_keys() -> None:
 @st.dialog("Your keys", on_dismiss=_close_keys)
 def _keys_dialog() -> None:
     """Take this visitor's keys, check them with each provider, and keep them for this visit."""
+    if not _own_keys():
+        st.markdown(
+            "RouteChat runs on the team's trial keys for now, and those stop working after some time. "
+            "Add your own keys to keep using it. Then every trip in this visit uses only your keys."
+        )
     st.markdown(
         "RouteChat uses your own accounts, so your usage is charged to you. Your keys stay in this server's "
         "memory for this visit. They are not saved or logged, and other visitors cannot see them. "
@@ -1682,8 +1847,11 @@ def _conversation(sample: bool) -> tuple[str | None, Any]:
     live = None
     with st.container(key="rail"):
         st.markdown("<div class='rc-panel-title'>Conversation</div>", unsafe_allow_html=True)
-        if _own_keys():
-            label = "Your keys" if st.session_state.get("own_keys") else "Add your keys"
+        if _keys_offered():
+            if st.session_state.get("own_keys"):
+                label = "Your keys"
+            else:
+                label = "Add your keys" if _own_keys() else "Use your own keys"
             if st.button(label, icon=":material/key:", key="open_keys", width="stretch"):
                 st.session_state.keys_open = True
         # One block inside the scroll area: the area shows its end, so a new step is always in view.
@@ -1758,7 +1926,7 @@ def main() -> None:
         _ask(prompt)
         st.rerun()
     with stage:
-        _stage(st.session_state.last)
+        _stage(*_shown())
     if live is not None:
         # Last, so the message and the map are on screen while the steps run.
         _work(st.session_state.queue[0], *live)

@@ -205,3 +205,39 @@ def test_the_key_button_is_only_for_a_visitor_server(monkeypatch):
     app = AppTest.from_file(str(_APP), default_timeout=30)
     app.run()
     assert not any("keys" in button.label for button in app.button)
+
+
+def test_a_server_with_its_own_keys_lets_a_visitor_use_theirs(monkeypatch):
+    """The live app runs on the team's trial keys. A visitor may add theirs, and then only theirs are used."""
+    from routechat import graph
+    from routechat.stubs import stub_nodes
+
+    monkeypatch.delenv("ROUTECHAT_KEYS", raising=False)
+    for name in (*keys.MODEL_KEYS, *keys.MAP_KEYS):
+        monkeypatch.setenv(name, "server-secret")
+    monkeypatch.setenv("FIXTURES", "")
+    real, seen = graph.invoke, []
+
+    def invoke(payload, nodes=None, on_step=None):
+        seen.append({name: keys.get_key(name) for name in _MINE})
+        return real(payload, stub_nodes(), on_step)
+
+    monkeypatch.setattr(graph, "invoke", invoke)
+    monkeypatch.setattr(keys, "problems", lambda given: [])
+    app = _open(monkeypatch)
+    assert not app.chat_input[0].disabled
+    app.chat_input[0].set_value("bike to the ROM").run()
+    assert seen[-1] == {name: "server-secret" for name in _MINE}
+
+    _button(app, "Use your own keys").click().run()
+    for field, value in zip(app.text_input, (_MODEL, _MAPBOX, "gh-mine")):
+        field.set_value(value)
+    _button(app, "Check and use").click().run()
+    assert not app.exception
+    app.chat_input[0].set_value("bike to the ROM").run()
+    assert seen[-1] == _MINE
+
+    _button(app, "Your keys").click().run()
+    _button(app, "Remove my keys").click().run()
+    app.chat_input[0].set_value("bike to the ROM").run()
+    assert seen[-1] == {name: "server-secret" for name in _MINE}

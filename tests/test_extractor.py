@@ -171,3 +171,54 @@ def test_log_line_matches_wp10_schema(caplog):
     assert lines, "no log line written"
     assert validate_line(lines[-1]) == []
     assert lines[-1]["decision"] == "complete" and lines[-1]["prompt_version"] == extractor.prompt_version()
+
+
+def _trip(origin, destination, loop=False):
+    case = EXAMPLES["example_1"]
+    base = ConstraintSet.model_validate(json.loads(case["model_output"]) if isinstance(case["model_output"], str) else case["model_output"])
+    return base.model_copy(update={"origin": origin, "destination": destination, "loop": loop, "stops": []})
+
+
+@pytest.mark.parametrize(
+    "text, given, expected",
+    [
+        # The live bug on 30 Nov: "reverse" in a fully written trip made the model swap the ends a second time.
+        (
+            "Give me the reverse bike route from 160 Erskine Avenue to Smith School of Business Toronto, with no road work.",
+            ("Smith School of Business Toronto", "160 Erskine Avenue"),
+            ("160 Erskine Avenue", "Smith School of Business Toronto"),
+        ),
+        # Already right: unchanged.
+        (
+            "Bike from 160 Erskine Avenue to Smith School of Business Toronto.",
+            ("160 Erskine Avenue", "Smith School of Business Toronto"),
+            ("160 Erskine Avenue", "Smith School of Business Toronto"),
+        ),
+        # No "from A to B" in the text: the model's ends stay.
+        ("Same ride, but the other way round.", ("King Station", "Union Station"), ("King Station", "Union Station")),
+        # Both directions written ("there and back"): the text does not decide, so the model's ends stay.
+        (
+            "From King Station to Union Station and then from Union Station to King Station.",
+            ("Union Station", "King Station"),
+            ("Union Station", "King Station"),
+        ),
+    ],
+)
+def test_written_direction_wins_over_a_swapped_output(text, given, expected):
+    result = extractor.keep_written_direction(_trip(*given), text)
+    assert (result.origin, result.destination) == expected
+
+
+def test_written_direction_leaves_a_loop_alone():
+    trip = _trip("High Park", "High Park", loop=True)
+    assert extractor.keep_written_direction(trip, "A loop from High Park to High Park.") == trip
+
+
+def test_extract_applies_the_written_direction(monkeypatch):
+    swapped = _trip("Smith School of Business Toronto", "160 Erskine Avenue").model_dump_json()
+    monkeypatch.setattr(
+        extractor, "complete", lambda *a, **k: LLMResult(swapped, 5, 5, "m", "replay", 0.0, 0.0)
+    )
+    text = "Give me the reverse bike route from 160 Erskine Avenue to Smith School of Business Toronto."
+    result = extract(text, EXAMPLES["example_1"]["classification"], None)
+    assert (result.origin, result.destination) == ("160 Erskine Avenue", "Smith School of Business Toronto")
