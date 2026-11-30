@@ -35,6 +35,7 @@ from routechat.classifier.predict import adapter_dir
 from routechat.config import get_settings
 from routechat.evidence import tidy_evidence
 from routechat.device import device_place
+from routechat.gpx import MIME as _GPX_MIME, build_gpx
 from routechat.graph import invoke, is_new_trip, question_key, resume, wants_device
 from routechat.logging import append_handoff, mask_for_log, read_handoffs
 from routechat.progress import board_html, doing, done, summary_html
@@ -1364,7 +1365,7 @@ def _map(state: dict[str, Any]) -> None:
         tooltip={"text": "{tip}"},
     )
     st.pydeck_chart(deck, height=640)
-    _map_footer(sponsored is not None or bool(catalog))
+    _map_footer(sponsored is not None or bool(catalog), _gpx(state))
 
 
 def _shown_catalog(sponsored: Any = None) -> list[dict[str, Any]]:
@@ -1377,7 +1378,22 @@ def _shown_catalog(sponsored: Any = None) -> list[dict[str, Any]]:
     return [record for record in load_sponsors() if (record["lon"], record["lat"]) != taken]
 
 
-def _map_footer(has_sponsor: bool) -> None:
+def _gpx(state: dict[str, Any]) -> tuple[str, str] | None:
+    """(file name, GPX text) for the route on the map, or None when no route is shown."""
+    coordinates = _field(_field(state.get("final"), "route_geojson"), "coordinates") or []
+    if len(coordinates) < 2:
+        return None
+    mode = _field(_chosen(state), "mode")
+    places = [
+        (str(_field(place, "role")), str(_field(place, "name")), _field(place, "lon"), _field(place, "lat"))
+        for place in state.get("places") or []
+    ]
+    name = f"RouteChat {_mode_name(mode).lower()} route" if mode else "RouteChat route"
+    file_name = f"routechat-{mode or 'trip'}-route.gpx"
+    return file_name, build_gpx(coordinates, places, name)
+
+
+def _map_footer(has_sponsor: bool, gpx: tuple[str, str] | None = None) -> None:
     # A row that wraps, so the switcher is never cut off on a narrow screen.
     row = st.container(
         key="mapfoot", horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"
@@ -1386,15 +1402,29 @@ def _map_footer(has_sponsor: bool) -> None:
         st.markdown(_legend_html(has_sponsor), unsafe_allow_html=True, width="content")
         _view_switcher()
         _sponsor_toggle()
+        if gpx is not None:
+            st.download_button(
+                "Download route (GPX)",
+                data=gpx[1],
+                file_name=gpx[0],
+                mime=_GPX_MIME,
+                key="gpx",
+                icon=":material/download:",
+                on_click="ignore",
+                help="Open this file in OsmAnd (Navigate, then Follow track) to be guided on this exact line.",
+            )
+
+
+def _chosen(state: dict[str, Any]) -> Any:
+    """The route the report chose, or the first one when it names none."""
+    candidates = list(state.get("candidates") or [])
+    chosen_id = _field(state.get("report"), "chosen_route")
+    candidate = next((item for item in candidates if _field(item, "id") == chosen_id), None)
+    return candidate if candidate is not None or not candidates else candidates[0]
 
 
 def _metrics(state: dict[str, Any]) -> None:
-    candidates = list(state.get("candidates") or [])
-    report = state.get("report")
-    chosen_id = _field(report, "chosen_route")
-    candidate = next((item for item in candidates if _field(item, "id") == chosen_id), None)
-    if candidate is None and candidates:
-        candidate = candidates[0]
+    candidate = _chosen(state)
     if candidate is None:
         return
     distance = _field(candidate, "distance_m")
