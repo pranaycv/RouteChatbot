@@ -164,6 +164,27 @@ def postprocess(constraints: ConstraintSet, classification: RouteClassification)
     return ConstraintSet.model_validate(data)
 
 
+def _words(text: str | None) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", (text or "").casefold()))
+
+
+def keep_written_direction(constraints: ConstraintSet, clean_text: str) -> ConstraintSet:
+    """Swap origin and destination back when the text plainly says "from A to B" and the model gave B to A.
+
+    The rewriter writes a reverse trip out in full ("the reverse ride from B to A"). Without the
+    earlier trip the model can read "reverse" and swap the ends a second time. The ends the user
+    wrote win. Any other case is left alone.
+    """
+    origin, destination = _words(constraints.origin), _words(constraints.destination)
+    if constraints.loop or not origin or not destination or origin == destination:
+        return constraints
+    text = f" {_words(clean_text)} "
+    written = f" from {destination} " in text and f" to {origin} " in text
+    if written and f" from {origin} " not in text:
+        return constraints.model_copy(update={"origin": constraints.destination, "destination": constraints.origin})
+    return constraints
+
+
 def _call(messages: list[Message]) -> tuple[ConstraintSet | None, LLMResult, str | None]:
     settings = get_settings().extractor
     result = complete(messages, settings.model, settings.temperature, schema=ConstraintSet)
@@ -202,7 +223,7 @@ def extract(
     if parsed is None:
         parsed = unparseable_constraints(classification)
 
-    constraints = postprocess(parsed, classification)
+    constraints = keep_written_direction(postprocess(parsed, classification), clean_text)
     if constraints.missing_field is not None:
         decision = f"missing_field:{constraints.missing_field}"
     elif constraints.too_many_stops:
