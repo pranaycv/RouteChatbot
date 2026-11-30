@@ -1,0 +1,41 @@
+﻿id,name,category,rating,city,lat,lon,address,anchor_place,anchor_kind,distance_from_anchor_m,sponsored,is_fake
+sp_00,Fowler Coffee House,cafe,4.3,Toronto,43.63821,-79.37355,433 Jill Springs,Jack Layton Ferry Terminal,landmark,362,True,True
+sp_01,Gatineau Bistro,restaurant,4.1,Ottawa,45.42454,-75.69846,600 Jeffery Parkways,Ottawa Locks,landmark,198,True,True
+sp_02,Guzman's Cycle Shop,bike_shop,4.4,Montreal,45.43051,-73.61285,863 Lawrence Valleys,Lachine Rapids Park,park,244,True,True
+sp_03,Booth's Outfitters,outdoor_gear,4.4,Banff,51.18413,-115.58903,654 Jason Track,Fenland Trail,trailhead,402,True,True
+sp_04,Plateau Tool & Supply,hardware_store,4.6,Montreal,45.51342,-73.56295,16155 Roman Stream Suite 816,Berri-UQAM Station,station,253,True,True
+sp_05,Miller Fuel Stop,fuel_or_charging,4.1,Toronto,43.64392,-79.38635,959 Janet Cape Apt. 413,Rogers Centre,venue,372,True,True
+sp_06,Delacruz Bakery,bakery,3.2,Banff,51.23251,-115.49347,7525 Clark Grove Apt. 928,Two Jack Lake,park,144,True,True
+sp_07,Gatineau Creamery,ice_cream,3.6,Ottawa,45.42844,-75.68719,76483 Cameron Trail,Ottawa City Hall,landmark,303,True,True
+sp_08,Brown Dog & Bean Cafe,pet_friendly_cafe,4.2,Banff,51.17411,-115.60981,6413 Lewis Parks,Vermilion Lakes,park,161,True,True
+sp_09,Foster Drug Mart,pharmacy,3.4,Ottawa,45.41028,-75.7239,42388 Burgess Meadow Suite 532,Bayview Station,station,107,True,True
+sp_10,Ravine Coffee House,cafe,4.1,Toronto,43.65464,-79.38864,01226 Paul Ranch Suite 848,Osgoode Station,station,451,True,True
+sp_11,Valencia's Kitchen,restaurant,4.3,Montreal,45.50297,-73.56109,184 Rodriguez Mews,Montreal Chinatown Gate,landmark,491,True,True
+sp_12,Tunnel Mountain Cycle Shop,bike_shop,4.8,Banff,51.09179,-115.37242,0482 Monica Hills,Canmore Nordic Centre,trailhead,206,True,True
+sp_13,Queen West Outfitters,outdoor_gear,4.6,Toronto,43.6633,-79.39515,52880 Burns Creek,Queen's Park,park,259,True,True
+sp_14,Hickman's Tool & Supply,hardware_store,4.3,Montreal,45.50501,-73.57532,03911 Cabrera Trace Apt. 278,McGill University,campus,148,True,True
+sp_15,Parliament Fuel Stop,fuel_or_charging,4.9,Ottawa,45.41646,-75.65287,8963 Jennifer Locks,Ottawa VIA Rail Station,station,102,True,True
+sp_16,Bow Valley Bakery,bakery,4.5,Banff,51.18021,-115.57365,8713 Caleb Brooks Apt. 930,Banff Train Station,station,443,True,True
+sp_17,Jones Creamery,ice_cream,4.3,Montreal,45.56113,-73.56173,10518 Joshua Oval,Montreal Botanical Garden,park,185,True,True
+sp_18,Lewis's Dog & Bean Cafe,pet_friendly_cafe,4.5,Toronto,43.66462,-79.31332,997 Kristen Valley,Woodbine Beach,park,413,True,True
+sp_19,Glebe Pharmacy,pharmacy,4.9,Ottawa,45.42825,-75.70716,11656 Owens Stream Apt. 106,Canadian Museum of History,museum,241,True,True
+sp_20,Harbourfront Cafe,cafe,4.0,Toronto,43.81755,-79.18744,33387 Robert Harbors Suite 317,Toronto Zoo,landmark,124,True,True
+sp_21,Cascade Kitchen,restaurant,4.4,Banff,51.0908,-115.35552,80132 Tucker Forest,Canmore Downtown,landmark,314,True,True
+sp_22,Hancock Cycle Shop,bike_shop,4.2,Ottawa,45.3946,-75.71119,60647 Henderson Street,Central Experimental Farm Arboretum,park,199,True,True
+sp_23,Mont-Royal Outfitters,outdoor_gear,4.5,Montreal,45.53013,-73.5728,34309 Julie Centers Apt. 978,Parc La Fontaine,park,487,True,True
+sp_24,Cote-des-Neiges Tool & Supply,hardware_store,4.3,Montreal,45.50204,-73.56943,81219 Emma Freeway,Montreal Central Station,station,292,True,True
+sp_25,Lakeshore Charge Point,fuel_or_charging,4.6,Toronto,43.62708,-79.39008,93990 Robert Prairie Suite 435,Billy Bishop Toronto City Airport,airport,494,True,True
+sp_26,Allen Bakery,bakery,4.8,Banff,51.20388,-115.5984,47510 Howell Port Apt. 183,Mount Norquay Base,landmark,378,True,True
+sp_27,Wagner's Creamery,ice_cream,4.3,Ottawa,45.44362,-75.69279,1354 Samuel Plains,Rideau Hall,landmark,175,True,True
+sp_28,Lakeshore Dog & Bean Cafe,pet_friendly_cafe,4.4,Toronto,43.66123,-79.37428,808 Huynh Cove Apt. 411,Allan Gardens,park,120,True,True
+sp_29,Plateau Pharmacy,pharmacy,4.3,Montreal,45.50441,-73.57234,4935 Grace Walk,Peel Station,station,440,True,True
+sp_30,Rundle Roasters,cafe,4.3,Banff,51.14881,-115.562,740 Cynthia Village Suite 005,Banff Upper Hot Springs,landmark,476,True,True
+sp_31,Capital Bistro,restaurant,4.0,Ottawa,45.43021,-75.68597,427 Hoffman Creek,ByWard Market,market,473,True,True
+sp_32,Glebe Cycle Shop,bike_shop,4.6,Ottawa,45.39306,-75.52145,280 Aguilar Drive,Mer Bleue Bog Trailhead,trailhead,152,True,True
+sp_33,Jordan Outfitters,outdoor_gear,4.0,Montreal,45.51782,-73.57092,5053 Elizabeth Knoll,Square Saint-Louis,park,103,True,True
+sp_34,Queen West Hardware,hardware_store,4.8,Toronto,43.6483,-79.37615,232 Nicole Burg Apt. 563,King Station,station,152,True,True
+sp_35,Byward Charge Point,fuel_or_charging,4.1,Ottawa,45.42464,-75.69571,16073 Lisa Mount Suite 433,National Arts Centre,venue,163,True,True
+sp_36,Rundle Bakery,bakery,4.1,Banff,51.18835,-115.54889,365 Lin Trail,Hoodoos Viewpoint,landmark,475,True,True
+sp_37,Queen West Creamery,ice_cream,4.5,Toronto,43.65077,-79.35703,8685 Darrell Green Apt. 940,Distillery District,landmark,212,True,True
+sp_38,Cote-des-Neiges Dog & Bean Cafe,pet_friendly_cafe,3.4,Montreal,45.60281,-73.64241,655 Obrien Pass,Ile-de-la-Visitation Nature Park,trailhead,200,True,True
+sp_39,Byward Drug Mart,pharmacy,3.7,Ottawa,45.41647,-75.71599,9340 Smith Valley,Canadian War Museum,museum,117,True,True
