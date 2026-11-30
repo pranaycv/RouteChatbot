@@ -39,7 +39,7 @@ from routechat.graph import invoke, is_new_trip, question_key, resume, wants_dev
 from routechat.logging import append_handoff, mask_for_log, read_handoffs
 from routechat.progress import board_html, doing, done, summary_html
 from routechat.stubs import RUNNING_UTTERANCE
-from routechat import keys, locate
+from routechat import chatlog, keys, locate
 
 _ROOT = Path(__file__).resolve().parents[1]
 
@@ -393,6 +393,7 @@ button, input, textarea, [data-testid="stMarkdown"], [data-testid="stMarkdownCon
 .rc-done { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(30, 48, 72, 0.07); }
 .rc-done summary { color: var(--faint); font-size: 12px; cursor: pointer; }
 .rc-hint { color: var(--faint); font-size: 12.5px; margin: 8px 0 0; line-height: 1.4; }
+.rc-hint.rc-notice { margin: -2px 2px 8px !important; font-size: 11.5px !important; }
 
 .st-key-rail [data-testid="stBaseButton-primary"] {
   border-radius: var(--control) !important;
@@ -751,6 +752,8 @@ def _init() -> None:
     st.session_state.setdefault("composer_epoch", 0)
     st.session_state.setdefault("tickets", [])
     st.session_state.setdefault("own_keys", {})
+    # A random name for this visit, so the records of one visit can be read together. It says nothing about who.
+    st.session_state.setdefault("visit", uuid4().hex[:10])
     st.session_state.setdefault("keys_open", False)
 
 
@@ -1011,6 +1014,34 @@ def _work(job: dict[str, Any], refined: Any, board: Any) -> None:
         return
     _remember(state, **job["turn"])
     st.session_state.history[-1]["steps"] = (steps, seconds)
+    _record(state, job["turn"]["utterance"], seconds)
+
+
+def _record(state: dict[str, Any], utterance: str, seconds: float) -> None:
+    """Keep the question and the reply in the chat records. chatlog masks the text."""
+    shown = _planner_input(state, utterance)
+    report = state.get("report")
+    candidates = list(state.get("candidates") or [])
+    chosen = next((item for item in candidates if _field(item, "id") == _field(report, "chosen_route")), None)
+    chosen = chosen or (candidates[0] if candidates else None)
+    handoff = state.get("handoff")
+    chatlog.record(
+        {
+            "visit": st.session_state.visit,
+            "request_id": state.get("request_id"),
+            "mode": "sample" if _sample() else "visitor_keys" if _own_keys() else "server_keys",
+            "message": utterance,
+            "refined": shown[1] if shown else None,
+            "reply": _field(state.get("final"), "text"),
+            "action": _field(state.get("classification"), "route_action"),
+            "decision": _field(report, "decision"),
+            "handoff_reason": _field(handoff, "reason") or _field(report, "handoff_reason"),
+            "travel_mode": _field(chosen, "mode"),
+            "distance_m": _field(chosen, "distance_m"),
+            "duration_s": _field(chosen, "duration_s"),
+            "seconds": round(seconds, 2),
+        }
+    )
 
 
 def _remember(state: dict[str, Any], *, utterance: str, message: str, request: str, known: Any) -> None:
@@ -1692,6 +1723,12 @@ def _conversation(sample: bool) -> tuple[str | None, Any]:
                 live = _open_turn(queue[0])
         _support()
         st.markdown("<div class='rc-field-label'>Trip request</div>", unsafe_allow_html=True)
+        if chatlog.shared():
+            st.markdown(
+                "<p class='rc-hint rc-notice'>Your questions and the replies are saved, with personal details "
+                "hidden, for 30 days to improve RouteChat. Keys are never saved.</p>",
+                unsafe_allow_html=True,
+            )
         # Without keys every request would get the sample ride, so only its button is on.
         locked = _own_keys() and sample
         prompt = st.chat_input(

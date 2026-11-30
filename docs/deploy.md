@@ -55,3 +55,27 @@ Set a spending limit on the model key and make one only for this app, so it can 
 - After a merge to `main`, reboot the app: on https://share.streamlit.io, click the three dots next to the app, then **Reboot**. The update brings the new files, but the running app keeps the old version of files it has already loaded. A new file that needs something from the new version then fails, and a real request stops at "Checking your message". This happened on 26 November. The sample ride still works, so it does not show the problem.
 - Logs and support tickets are in files on the server and can be lost on a restart. Requests are masked before they are logged. Each visitor sees only the tickets of their own visit.
 - To stop the app, delete it on https://share.streamlit.io.
+
+## Chat records
+
+The app keeps every question and reply in a SQLite file, `chatlog.db`. With the settings below it also keeps that file on GitHub, so it survives restarts and sleep. Text is masked first (emails, phones, street numbers, keys, exact coordinates), and rows older than 30 days are removed, as policy P-06 says. Visitors see a short notice under the request box.
+
+1. Make a GitHub token at https://github.com/settings/personal-access-tokens/new: choose **Only select repositories**, pick the repository for the records, and under **Repository permissions** give **Contents: Read and write**. Nothing else.
+2. Add to **Secrets**, next to the line already there:
+
+   ```toml
+   ROUTECHAT_CHATLOG_TOKEN = "github_pat_..."
+   ROUTECHAT_CHATLOG_REPO = "pranaycv/RouteChatbot"
+   ```
+
+3. Save and reboot. After the first question, the repository has a branch `chatlog` with `chatlog.db` and a README.
+
+That branch holds no code and has one commit, which every save replaces. So it never redeploys the app, never runs CI, and a removed row is gone from the branch. In a public repository anyone can read the masked records. For a private place, make a private repository and put its name in `ROUTECHAT_CHATLOG_REPO`.
+
+To read them on a laptop, put the same two lines in `.env` (a read-only token is enough), then:
+
+```bash
+uv run python -m routechat.chatlog pull
+```
+
+This writes `data/chatlog.db`. Open it with `sqlite3 data/chatlog.db` or any SQLite viewer. The table is `turns`.

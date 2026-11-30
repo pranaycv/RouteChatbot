@@ -17,6 +17,9 @@ def _isolated_logs(tmp_path, monkeypatch):
     """Keep test runs out of logs/events.jsonl and data/handoff_queue.jsonl."""
     monkeypatch.setenv("ROUTECHAT_LOG", str(tmp_path / "events.jsonl"))
     monkeypatch.setenv("ROUTECHAT_HANDOFF_QUEUE", str(tmp_path / "handoff_queue.jsonl"))
+    monkeypatch.setenv("ROUTECHAT_CHATLOG", str(tmp_path / "chatlog.db"))
+    for name in ("ROUTECHAT_CHATLOG_TOKEN", "ROUTECHAT_CHATLOG_REPO", "ROUTECHAT_CHATLOG_BRANCH"):
+        monkeypatch.delenv(name, raising=False)
     for name in ("RUN_ID", "EVAL_DATASET", "EVAL_ITEM_ID"):
         monkeypatch.delenv(name, raising=False)
 
