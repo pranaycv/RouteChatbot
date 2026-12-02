@@ -86,6 +86,7 @@ def _sample() -> bool:
 
 _ROUTE = [47, 120, 196]
 _ROUTE_CASING = [255, 255, 255]
+_BIKE_PATH = [46, 160, 90]
 _START = [47, 120, 196, 230]
 _STOP = [224, 161, 90, 235]
 _END = [224, 122, 114, 230]
@@ -586,6 +587,7 @@ button:focus-visible {
 .rc-legend i.stop { background: #e0a15a; }
 .rc-legend i.end { background: #e07a72; }
 .rc-legend i.sponsored { background: #5b9fe0; }
+.rc-legend i.bikepath { width: 16px; height: 4px; border-radius: 2px; background: #2ea05a; vertical-align: 2px; }
 .rc-caption { margin: 8px 2px 0; }
 
 .st-key-facts { margin: 0 !important; min-height: 0; overflow: visible; gap: 12px !important; }
@@ -1376,16 +1378,33 @@ def _sponsor_toggle() -> bool:
     return bool(shown and available)
 
 
-def _legend_html(has_sponsor: bool) -> str:
+def _legend_html(has_sponsor: bool, has_bike_path: bool = False) -> str:
     sponsor = "<span><i class='sponsored'></i>Sponsored</span>" if has_sponsor else ""
+    bike_path = "<span><i class='bikepath'></i>Dedicated bike path</span>" if has_bike_path else ""
     return (
         "<div class='rc-legend'>"
         "<span><i class='start'></i>Start</span>"
         "<span><i class='stop'></i>Stop</span>"
         "<span><i class='end'></i>End</span>"
+        f"{bike_path}"
         f"{sponsor}"
         "</div>"
     )
+
+
+def _bike_paths(state: dict[str, Any], coords: list[list[float]]) -> list[list[list[float]]]:
+    """Pieces of the drawn route that run on a separate bike path. Bike trips only."""
+    candidate = _chosen(state)
+    if _field(candidate, "mode") != "bike":
+        return []
+    # The ranges are point indexes, so they only fit the line they were measured on.
+    if len(_field(_field(candidate, "geometry"), "coordinates") or []) != len(coords):
+        return []
+    pieces = []
+    for start, end in _field(candidate, "bike_path_ranges") or []:
+        if 0 <= start < end < len(coords):
+            pieces.append(coords[start : end + 1])
+    return pieces
 
 
 def _map(state: dict[str, Any], number: int | None = None) -> None:
@@ -1438,6 +1457,19 @@ def _map(state: dict[str, Any], number: int | None = None) -> None:
                 pickable=False,
             )
         )
+    bike_paths = _bike_paths(state, coords) if coords else []
+    if bike_paths:
+        layers.append(
+            pdk.Layer(
+                "PathLayer",
+                [{"path": piece, "color": _BIKE_PATH, "tip": "Dedicated bike path"} for piece in bike_paths],
+                get_path="path",
+                get_color="color",
+                get_width=7,
+                width_min_pixels=4,
+                pickable=True,
+            )
+        )
     if points:
         layers.append(
             pdk.Layer(
@@ -1469,7 +1501,7 @@ def _map(state: dict[str, Any], number: int | None = None) -> None:
         tooltip={"text": "{tip}"},
     )
     st.pydeck_chart(deck, height=640)
-    _map_footer(sponsored is not None or bool(catalog), _gpx(state, number))
+    _map_footer(sponsored is not None or bool(catalog), _gpx(state, number), bool(bike_paths))
 
 
 def _shown_catalog(sponsored: Any = None) -> list[dict[str, Any]]:
@@ -1520,13 +1552,13 @@ Komoot, Gaia GPS and Garmin watches can also open the file.
 """
 
 
-def _map_footer(has_sponsor: bool, gpx: tuple[str, str] | None = None) -> None:
+def _map_footer(has_sponsor: bool, gpx: tuple[str, str] | None = None, has_bike_path: bool = False) -> None:
     # A row that wraps, so the switcher is never cut off on a narrow screen.
     row = st.container(
         key="mapfoot", horizontal=True, horizontal_alignment="distribute", vertical_alignment="center"
     )
     with row:
-        st.markdown(_legend_html(has_sponsor), unsafe_allow_html=True, width="content")
+        st.markdown(_legend_html(has_sponsor, has_bike_path), unsafe_allow_html=True, width="content")
         _view_switcher()
         _sponsor_toggle()
         if gpx is not None:
