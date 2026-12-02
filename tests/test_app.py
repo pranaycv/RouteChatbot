@@ -636,3 +636,25 @@ def test_the_steps_are_plain_words_and_escaped():
     assert done("rewrite", {"rewrite": RewrittenQuery(status="ready", query="x", options=[])}) == "Question refined"
     html = board_html(["<b>"], "Writing")
     assert "&lt;b&gt;" in html and "class='now'>Writing…" in html
+
+
+def test_bike_paths_are_drawn_green_only_for_bike_trips():
+    import importlib.util
+
+    from routechat.schemas import LineString, RouteCandidate
+
+    spec = importlib.util.spec_from_file_location("rc_app_for_bike_paths", _APP)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    coords = [[-79.4, 43.65], [-79.39, 43.65], [-79.38, 43.65], [-79.37, 43.65]]
+    bike = RouteCandidate(
+        id="r1", mode="bike", provider="graphhopper", geometry=LineString(coordinates=coords),
+        bike_path_ranges=[(0, 1), (2, 3)],
+    )
+    state = {"candidates": [bike], "report": None}
+    assert module._bike_paths(state, coords) == [coords[0:2], coords[2:4]]
+    assert module._bike_paths({"candidates": [bike.model_copy(update={"mode": "walk"})]}, coords) == []
+    # A line of another length is not the one the ranges were measured on.
+    assert module._bike_paths(state, coords[:3]) == []
+    assert "Dedicated bike path" in module._legend_html(False, True)
+    assert "Dedicated bike path" not in module._legend_html(False)

@@ -209,6 +209,10 @@ class RouteCandidate(_Contract):
     toll_m: float | None = None
     ferry_m: float | None = None
     bike_network_share: float | None = None
+    bike_path_ranges: list[tuple[int, int]] = Field(
+        default_factory=list,
+        description="Bike trips only. [start, end] point indexes of the geometry that run on a separate bike path (road_class CYCLEWAY). Painted lanes on a normal road are not included.",
+    )
     closures: list[dict[str, object]] | None = Field(
         default=None,
         description="Null means the provider gave no closure information, so the fact is unknown. An empty list means it checked and found none. WP4 must not replace null with an empty list.",

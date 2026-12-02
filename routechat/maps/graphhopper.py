@@ -51,6 +51,25 @@ def _detail_length(rows, cumulative_m, matches):
     return length if cursor == len(cumulative_m) - 1 else None
 
 
+def _detail_ranges(rows, count, matches):
+    """[start, end] point ranges whose value matches. Empty when the rows are missing or broken."""
+    if not isinstance(rows, list):
+        return []
+    ranges = []
+    for row in rows:
+        if not isinstance(row, list) or len(row) != 3:
+            return []
+        start, end, value = row
+        if type(start) is not int or type(end) is not int or not 0 <= start < end < count or not isinstance(value, str):
+            return []
+        if matches(value.upper()):
+            if ranges and ranges[-1][1] == start:
+                ranges[-1] = (ranges[-1][0], end)
+            else:
+                ranges.append((start, end))
+    return ranges
+
+
 def _number(value):
     if isinstance(value, (int, float)) and not isinstance(value, bool) and isfinite(value) and value >= 0:
         return value
@@ -73,6 +92,9 @@ def candidate_from_path(path, places, mode, route_id):
     distance = _number(path.get("distance"))
     duration_ms = _number(path.get("time"))
     bike_share = None
+    bike_paths = []
+    if mode == "bike":
+        bike_paths = _detail_ranges(details.get("road_class"), len(points), lambda value: value == "CYCLEWAY")
     if mode == "bike" and distance:
         network = _detail_length(details.get("bike_network"), cumulative_m, lambda value: value != "MISSING")
         if network is not None:
@@ -82,6 +104,6 @@ def candidate_from_path(path, places, mode, route_id):
         id=route_id, mode=mode, provider="graphhopper", distance_m=distance,
         duration_s=None if duration_ms is None else duration_ms / 1000,
         ascend_m=_number(path.get("ascend")), geometry=geometry, highway_m=highway,
-        bike_network_share=bike_share, toll_m=toll, ferry_m=ferry,
+        bike_network_share=bike_share, bike_path_ranges=bike_paths, toll_m=toll, ferry_m=ferry,
         stops_in_order=[place.name for place in places],
     )

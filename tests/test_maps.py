@@ -109,6 +109,19 @@ def test_t_4_03_detail_lengths():
     assert candidate.ferry_m is None
 
 
+def test_bike_path_ranges_keep_cycleway_points():
+    path = {**PATH, "points": {"type": "LineString", "coordinates": [*POINTS, [-79.37, 43.65], [-79.36, 43.65]]}}
+    path["details"] = {"road_class": [[0, 1, "CYCLEWAY"], [1, 2, "RESIDENTIAL"], [2, 3, "CYCLEWAY"], [3, 4, "cycleway"]]}
+    assert candidate_from_path(path, [], "bike", "test").bike_path_ranges == [(0, 1), (2, 4)]
+    assert candidate_from_path(path, [], "walk", "test").bike_path_ranges == []
+
+
+def test_bike_path_ranges_are_empty_when_the_detail_is_broken():
+    for rows in (None, [[0, 9, "CYCLEWAY"]], [[1, 0, "CYCLEWAY"]], [["0", 1, "CYCLEWAY"]], "CYCLEWAY"):
+        path = {**PATH, "details": {"road_class": rows}}
+        assert candidate_from_path(path, [], "bike", "test").bike_path_ranges == []
+
+
 def test_t_4_04_retries_timeout_once(monkeypatch):
     monkeypatch.delenv("FIXTURES", raising=False)
     monkeypatch.setenv("GRAPHHOPPER_KEY", "fixture")
