@@ -116,6 +116,22 @@ def test_bike_path_ranges_keep_cycleway_points():
     assert candidate_from_path(path, [], "walk", "test").bike_path_ranges == []
 
 
+def test_bike_lanes_on_a_road_count_but_shared_lanes_do_not():
+    path = {**PATH, "points": {"type": "LineString", "coordinates": [*POINTS, [-79.37, 43.65], [-79.36, 43.65]]}}
+    path["details"] = {
+        "road_class": [[0, 1, "CYCLEWAY"], [1, 4, "PRIMARY"]],
+        "cycleway": [[0, 1, "missing"], [1, 2, "lane"], [2, 3, "shared_lane"], [3, 4, "track"]],
+    }
+    assert candidate_from_path(path, [], "bike", "test").bike_path_ranges == [(0, 2), (3, 4)]
+
+
+def test_only_bike_requests_ask_for_the_cycleway_detail():
+    places = [ResolvedPlace(role="origin", query="a", name="a", lon=-79.4, lat=43.65, source="test"),
+              ResolvedPlace(role="destination", query="b", name="b", lon=-79.38, lat=43.65, source="test")]
+    assert "cycleway" in build_request(running_constraints(), places, "bike")["details"]
+    assert "cycleway" not in build_request(running_constraints(), places, "walk")["details"]
+
+
 def test_bike_path_ranges_are_empty_when_the_detail_is_broken():
     for rows in (None, [[0, 9, "CYCLEWAY"]], [[1, 0, "CYCLEWAY"]], [["0", 1, "CYCLEWAY"]], "CYCLEWAY"):
         path = {**PATH, "details": {"road_class": rows}}

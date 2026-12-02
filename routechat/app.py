@@ -1380,7 +1380,7 @@ def _sponsor_toggle() -> bool:
 
 def _legend_html(has_sponsor: bool, has_bike_path: bool = False) -> str:
     sponsor = "<span><i class='sponsored'></i>Sponsored</span>" if has_sponsor else ""
-    bike_path = "<span><i class='bikepath'></i>Dedicated bike path</span>" if has_bike_path else ""
+    bike_path = "<span><i class='bikepath'></i>Bike lane or path</span>" if has_bike_path else ""
     return (
         "<div class='rc-legend'>"
         "<span><i class='start'></i>Start</span>"
@@ -1462,7 +1462,7 @@ def _map(state: dict[str, Any], number: int | None = None) -> None:
         layers.append(
             pdk.Layer(
                 "PathLayer",
-                [{"path": piece, "color": _BIKE_PATH, "tip": "Dedicated bike path"} for piece in bike_paths],
+                [{"path": piece, "color": _BIKE_PATH, "tip": "Bike lane or path"} for piece in bike_paths],
                 get_path="path",
                 get_color="color",
                 get_width=7,
