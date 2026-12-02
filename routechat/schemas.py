@@ -211,7 +211,7 @@ class RouteCandidate(_Contract):
     bike_network_share: float | None = None
     bike_path_ranges: list[tuple[int, int]] = Field(
         default_factory=list,
-        description="Bike trips only. [start, end] point indexes of the geometry that run on a separate bike path (road_class CYCLEWAY). Painted lanes on a normal road are not included.",
+        description="Bike trips only. [start, end] point indexes of the geometry that run on a dedicated bike path or lane: road_class CYCLEWAY, or cycleway LANE or TRACK on a normal road. Shared lanes are not included.",
     )
     closures: list[dict[str, object]] | None = Field(
         default=None,

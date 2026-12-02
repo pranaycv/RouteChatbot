@@ -656,5 +656,5 @@ def test_bike_paths_are_drawn_green_only_for_bike_trips():
     assert module._bike_paths({"candidates": [bike.model_copy(update={"mode": "walk"})]}, coords) == []
     # A line of another length is not the one the ranges were measured on.
     assert module._bike_paths(state, coords[:3]) == []
-    assert "Dedicated bike path" in module._legend_html(False, True)
-    assert "Dedicated bike path" not in module._legend_html(False)
+    assert "Bike lane or path" in module._legend_html(False, True)
+    assert "Bike lane or path" not in module._legend_html(False)
